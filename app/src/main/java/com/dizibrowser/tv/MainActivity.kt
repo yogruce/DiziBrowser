@@ -2148,24 +2148,31 @@ class MainActivity : Activity() {
 
                 // 6.5) Tam Ekran Kumanda Yön Tuşları ile İleri/Geri Sarma (Cross-Origin Iframe Dahil!)
                 function findActiveVideoInFrame() {
-                    if (activePlayingVideo && activePlayingVideo.isConnected) {
-                        if (activePlayingVideo.readyState >= 1 || (isFinite(activePlayingVideo.duration) && activePlayingVideo.duration > 0)) {
+                    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+                    if (activePlayingVideo && activePlayingVideo.isConnected && !activePlayingVideo.ended) {
+                        var avr = activePlayingVideo.getBoundingClientRect();
+                        var aInFs = fsEl && (fsEl === activePlayingVideo || (fsEl.contains && fsEl.contains(activePlayingVideo)));
+                        if ((aInFs || (avr.width >= 160 && avr.height >= 100)) &&
+                            (activePlayingVideo.readyState >= 1 || (isFinite(activePlayingVideo.duration) && activePlayingVideo.duration > 0))) {
                             return activePlayingVideo;
                         }
                     }
                     var videos = document.querySelectorAll('video');
                     var best = null;
                     var bestScore = -1;
-                    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                     for (var i = 0; i < videos.length; i++) {
                         var v = videos[i];
+                        if (v.ended) continue;
                         var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
                         if (v.readyState < 1 && dur <= 0 && !v.currentSrc) continue;
-                        var score = 0;
-                        if (fsEl && (fsEl === v || (fsEl.contains && fsEl.contains(v)))) score += 1000;
-                        if (!v.paused && !v.ended) score += 500;
-                        if (dur > 0) score += Math.min(300, dur / 10);
                         var vr = v.getBoundingClientRect();
+                        var inFs = fsEl && (fsEl === v || (fsEl.contains && fsEl.contains(v)));
+                        if (!inFs && (vr.width < 160 || vr.height < 100)) continue;
+                        if (!inFs && dur > 0 && dur < 60 && v.paused) continue;
+                        var score = 0;
+                        if (inFs) score += 1000;
+                        if (!v.paused) score += 500;
+                        if (dur > 0) score += Math.min(300, dur / 10);
                         if (vr.width >= 160 && vr.height >= 100) score += 100;
                         if (score > bestScore) {
                             bestScore = score;
@@ -2181,20 +2188,10 @@ class MainActivity : Activity() {
                         var cur = (typeof v.currentTime === 'number' && isFinite(v.currentTime)) ? v.currentTime : 0;
                         var target = cur + deltaSec;
 
-                        if (deltaSec > 0 && dur > 0 && (target >= dur - 1.0 || v.ended)) {
-                            v.currentTime = Math.max(0, dur - 0.2);
-                            userManualSeeked = true;
-                            if (Bridge && Bridge.onVideoSeekFeedback) {
-                                Bridge.onVideoSeekFeedback(deltaSec, dur, dur);
-                            }
-                            if (Bridge && Bridge.onSeekReachedEnd) {
-                                Bridge.onSeekReachedEnd();
-                            }
-                            return true;
-                        }
-
                         if (target < 0) target = 0;
-                        if (dur > 0 && target > dur) target = dur;
+                        if (dur > 0 && target >= dur - 1.0) {
+                            target = Math.max(0, dur - 1.0);
+                        }
 
                         v.currentTime = target;
                         userManualSeeked = true;
@@ -2207,7 +2204,7 @@ class MainActivity : Activity() {
                             Bridge.onVideoSeekFeedback(deltaSec, target, dur);
                         }
 
-                        if (deltaSec > 0 && dur >= 30 && (dur - target) <= 15 && !countdownRequested) {
+                        if (deltaSec > 0 && dur >= 300 && (dur - target) <= 15 && !countdownRequested) {
                             countdownRequested = true;
                             var rem = Math.max(5, Math.min(15, Math.ceil(dur - target)));
                             if (Bridge && Bridge.onStartNetflixCountdown) {
@@ -2342,11 +2339,6 @@ class MainActivity : Activity() {
                                 v[endSym] = true;
                                 v.addEventListener('ended', function() {
                                     if (!Bridge || !isFinite(v.duration)) return;
-                                    if (userManualSeeked && v.duration >= 30 && Bridge.onSeekReachedEnd) {
-                                        countdownRequested = true;
-                                        Bridge.onSeekReachedEnd();
-                                        return;
-                                    }
                                     if (!countdownRequested && v.duration >= 900 && tickCount >= 28 && v.currentTime >= (v.duration * 0.90)) {
                                         countdownRequested = true;
                                         Bridge.onStartNetflixCountdown(10);

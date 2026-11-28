@@ -127,6 +127,8 @@ class MainActivity : Activity() {
     private var isNetflixCountdownRunning = false
     private var isNetflixCountdownCancelledForCurrentPage = false
     private var netflixCountdownSeconds = 10
+    private var seekCommandSeq = 0
+    private var lastSeekAutoNextAtMs = 0L
 
     // OK tuşuna basılı tutulduğunda web sayfasının yanlışlıkla tıklama algılamasını tamamen önleyen bayrak
     private var okLongPressConsumed = false
@@ -640,7 +642,7 @@ class MainActivity : Activity() {
                 cursorOverlay.bringToFront()
                 floatingCursorHint.bringToFront()
                 cursorOverlay.hideCursorImmediately()
-                showFloatingCursorBanner("🎬 Tam Ekran • OK Basınca Sonraki Bölüm Kartı Çıkar • OK Basılı Tut: İmleç")
+                showFloatingCursorBanner("🎬 Tam Ekran • ◀/▶ 10 sn Sar • OK Basılı Tut: İmleç")
             }
 
             override fun onHideCustomView() {
@@ -865,12 +867,41 @@ class MainActivity : Activity() {
         (matchedView ?: addressBar).requestFocus()
     }
 
-    private fun showFloatingCursorBanner(msg: String) {
+    private fun showFloatingCursorBanner(msg: String, durationMs: Long = 4000L) {
         floatingCursorHint.text = msg
         floatingCursorHint.visibility = View.VISIBLE
         floatingCursorHint.bringToFront()
         uiHandler.removeCallbacks(hideHintRunnable)
-        uiHandler.postDelayed(hideHintRunnable, 4000L)
+        uiHandler.postDelayed(hideHintRunnable, durationMs)
+    }
+
+    private fun formatTimeSec(sec: Double): String {
+        val total = sec.toLong().coerceAtLeast(0L)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    }
+
+    private fun seekActiveVideo(deltaSec: Int) {
+        val seq = ++seekCommandSeq
+        val js = """
+            (function() {
+                var msg = { __db_cmd: 'SEEK', delta: $deltaSec, seq: $seq };
+                try { window.postMessage(msg, '*'); } catch(e) {}
+                try {
+                    var iframes = document.querySelectorAll('iframe');
+                    for (var i = 0; i < iframes.length; i++) {
+                        try {
+                            if (iframes[i].contentWindow) {
+                                iframes[i].contentWindow.postMessage(msg, '*');
+                            }
+                        } catch(e) {}
+                    }
+                } catch(e) {}
+            })();
+        """.trimIndent()
+        web.evaluateJavascript(js, null)
     }
 
     private fun setupWatchParty() {
@@ -2109,9 +2140,108 @@ class MainActivity : Activity() {
                 var tickCount = 0;
                 var wasPlaying = false;
                 var countdownRequested = false;
+                var userManualSeeked = false;
+                var lastSeekSeq = 0;
                 var autoFsTriggeredInFrame = false;
                 var lastAppliedWpSeq = 0;
                 var suppressWpLocalEventsUntil = 0;
+
+                // 6.5) Tam Ekran Kumanda Yön Tuşları ile İleri/Geri Sarma (Cross-Origin Iframe Dahil!)
+                function findActiveVideoInFrame() {
+                    if (activePlayingVideo && activePlayingVideo.isConnected) {
+                        if (activePlayingVideo.readyState >= 1 || (isFinite(activePlayingVideo.duration) && activePlayingVideo.duration > 0)) {
+                            return activePlayingVideo;
+                        }
+                    }
+                    var videos = document.querySelectorAll('video');
+                    var best = null;
+                    var bestScore = -1;
+                    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+                    for (var i = 0; i < videos.length; i++) {
+                        var v = videos[i];
+                        var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
+                        if (v.readyState < 1 && dur <= 0 && !v.currentSrc) continue;
+                        var score = 0;
+                        if (fsEl && (fsEl === v || (fsEl.contains && fsEl.contains(v)))) score += 1000;
+                        if (!v.paused && !v.ended) score += 500;
+                        if (dur > 0) score += Math.min(300, dur / 10);
+                        var vr = v.getBoundingClientRect();
+                        if (vr.width >= 160 && vr.height >= 100) score += 100;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            best = v;
+                        }
+                    }
+                    return best;
+                }
+
+                function performSeekOnVideo(v, deltaSec) {
+                    try {
+                        var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
+                        var cur = (typeof v.currentTime === 'number' && isFinite(v.currentTime)) ? v.currentTime : 0;
+                        var target = cur + deltaSec;
+
+                        if (deltaSec > 0 && dur > 0 && (target >= dur - 1.0 || v.ended)) {
+                            v.currentTime = Math.max(0, dur - 0.2);
+                            userManualSeeked = true;
+                            if (Bridge && Bridge.onVideoSeekFeedback) {
+                                Bridge.onVideoSeekFeedback(deltaSec, dur, dur);
+                            }
+                            if (Bridge && Bridge.onSeekReachedEnd) {
+                                Bridge.onSeekReachedEnd();
+                            }
+                            return true;
+                        }
+
+                        if (target < 0) target = 0;
+                        if (dur > 0 && target > dur) target = dur;
+
+                        v.currentTime = target;
+                        userManualSeeked = true;
+
+                        if (deltaSec < 0 && dur > 0 && (dur - target) > 20) {
+                            countdownRequested = false;
+                        }
+
+                        if (Bridge && Bridge.onVideoSeekFeedback) {
+                            Bridge.onVideoSeekFeedback(deltaSec, target, dur);
+                        }
+
+                        if (deltaSec > 0 && dur >= 30 && (dur - target) <= 15 && !countdownRequested) {
+                            countdownRequested = true;
+                            var rem = Math.max(5, Math.min(15, Math.ceil(dur - target)));
+                            if (Bridge && Bridge.onStartNetflixCountdown) {
+                                Bridge.onStartNetflixCountdown(rem);
+                            }
+                        }
+                        return true;
+                    } catch(e) {
+                        return false;
+                    }
+                }
+
+                window.addEventListener('message', function(ev) {
+                    try {
+                        var d = ev && ev.data;
+                        if (!d || d.__db_cmd !== 'SEEK' || typeof d.seq !== 'number') return;
+                        if (d.seq <= lastSeekSeq) return;
+                        lastSeekSeq = d.seq;
+
+                        var iframes = document.querySelectorAll('iframe');
+                        for (var i = 0; i < iframes.length; i++) {
+                            try {
+                                if (iframes[i].contentWindow) {
+                                    iframes[i].contentWindow.postMessage(d, '*');
+                                }
+                            } catch(e) {}
+                        }
+
+                        var v = findActiveVideoInFrame();
+                        if (v) {
+                            performSeekOnVideo(v, d.delta);
+                        }
+                    } catch(e) {}
+                });
 
                 // 7) Watch Party (Birlikte İzle) Gerçek Zamanlı Video Senkronizasyonu (Cross-Origin Iframe Dahil!)
                 function bindWatchPartyToVideo(v) {
@@ -2211,7 +2341,13 @@ class MainActivity : Activity() {
                             if (!v[endSym]) {
                                 v[endSym] = true;
                                 v.addEventListener('ended', function() {
-                                    if (!countdownRequested && Bridge && isFinite(v.duration) && v.duration >= 900 && tickCount >= 28 && v.currentTime >= (v.duration * 0.90)) {
+                                    if (!Bridge || !isFinite(v.duration)) return;
+                                    if (userManualSeeked && v.duration >= 30 && Bridge.onSeekReachedEnd) {
+                                        countdownRequested = true;
+                                        Bridge.onSeekReachedEnd();
+                                        return;
+                                    }
+                                    if (!countdownRequested && v.duration >= 900 && tickCount >= 28 && v.currentTime >= (v.duration * 0.90)) {
                                         countdownRequested = true;
                                         Bridge.onStartNetflixCountdown(10);
                                     }
@@ -2470,6 +2606,33 @@ class MainActivity : Activity() {
                 startNetflixCountdown(secondsRemaining)
             }
         }
+
+        @JavascriptInterface
+        fun onVideoSeekFeedback(deltaSec: Int, currentSec: Double, durationSec: Double) {
+            runOnUiThread {
+                if (deltaSec < 0 && isNetflixCountdownRunning) {
+                    stopNetflixCountdown(cancelledByUser = false)
+                }
+                val sign = if (deltaSec >= 0) "⏩ +${deltaSec} sn" else "⏪ ${deltaSec} sn"
+                val timeText = if (durationSec > 0.0 && !durationSec.isNaN() && !durationSec.isInfinite()) {
+                    "  (${formatTimeSec(currentSec)} / ${formatTimeSec(durationSec)})"
+                } else {
+                    "  (${formatTimeSec(currentSec)})"
+                }
+                showFloatingCursorBanner("$sign$timeText", durationMs = 2000L)
+            }
+        }
+
+        @JavascriptInterface
+        fun onSeekReachedEnd() {
+            runOnUiThread {
+                if (!isAutoNextEnabled || !hasDetectedNextEpisode()) return@runOnUiThread
+                val now = System.currentTimeMillis()
+                if (now - lastSeekAutoNextAtMs < 5000L) return@runOnUiThread
+                lastSeekAutoNextAtMs = now
+                triggerTransitionToNextEpisode()
+            }
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -2565,17 +2728,11 @@ class MainActivity : Activity() {
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        web.evaluateJavascript(
-                            "(function(){var v=document.querySelector('video');if(v)v.currentTime+=10;})()",
-                            null
-                        )
+                        seekActiveVideo(10)
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                        web.evaluateJavascript(
-                            "(function(){var v=document.querySelector('video');if(v)v.currentTime=Math.max(0,v.currentTime-10);})()",
-                            null
-                        )
+                        seekActiveVideo(-10)
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {
@@ -2589,6 +2746,23 @@ class MainActivity : Activity() {
                     KeyEvent.KEYCODE_PROG_BLUE,
                     KeyEvent.KEYCODE_INFO -> {
                         toggleCursorMode()
+                        return true
+                    }
+                }
+            }
+
+            // Sadece Tam Ekrandayken (ve imleç ekranda aktif görünmüyorken) SAĞ / SOL yön tuşlarıyla 10 sn ileri/geri sar
+            if (currentScreen == ScreenState.WEB &&
+                customFullscreenView != null &&
+                !cursorOverlay.isCursorCurrentlyVisible()
+            ) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        seekActiveVideo(10)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        seekActiveVideo(-10)
                         return true
                     }
                 }

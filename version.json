@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "1.6.9",
+  "versionCode": 19,
+  "versionName": "1.7.0",
   "apkUrl": "https://raw.githubusercontent.com/yogruce/DiziBrowser/main/DiziBrowser-TV-v1.0.apk",
-  "changelog": "• Açılış Çökmesi Düzeltmesi & Tek Seçenekli 'Close' Oynatıcı Çözümü (v1.6.9): WebView başlatılırken oluşan paket adı çakışması (NameNotFoundException) giderildi.\n• hdfilmcehennemi.mobi gömülü oynatıcısı (GET /video/embed/...) ve video şifre çözücü isteği (POST /kn/) doğrudan temiz HTTP katmanından geçirilerek 'Bu uygulama desteklenmiyor / Chrome'da aç' hatası kesin olarak ortadan kaldırıldı."
+  "changelog": "• Tam Ekran Yön Tuşlarıyla İleri/Geri Sarma (v1.7.0): Sadece tam ekrandayken kumandadaki Sağ/Sol yön tuşlarıyla videoyu +10 sn / -10 sn sarma (tüm gömülü iframe oynatıcılar dahil) ve anlık süre göstergesi eklendi.\n• İleri Sararak Otomatik Sonraki Bölüm: Oto-Bölüm açıkken ileri sararak bölüm sonuna ulaşıldığında otomatik olarak sonraki bölüme geçiş eklendi."
 }

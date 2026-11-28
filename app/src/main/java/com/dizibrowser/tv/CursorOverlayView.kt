@@ -99,6 +99,10 @@ class CursorOverlayView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun isCursorCurrentlyVisible(): Boolean {
+        return isCursorEnabled && visibility == VISIBLE && isCursorVisible
+    }
+
     private fun wakeUpCursor() {
         isCursorVisible = true
         uiHandler.removeCallbacks(autoHideRunnable)

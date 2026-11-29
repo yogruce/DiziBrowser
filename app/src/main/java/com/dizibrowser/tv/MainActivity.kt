@@ -501,7 +501,7 @@ class MainActivity : Activity() {
                     )
                 }
 
-                // hdfilmcehennemi "Close" (hdfilmcehennemi.mobi) ve Rapidrame (/rplayer/) gömülü oynatıcılarını X-Requested-With sızıntısından izole ederek yükle
+                // hdfilmcehennemi "Close" (hdfilmcehennemi.mobi) ve Rapidrame (/rplayer/) gömülü oynatıcı HTML sayfalarını X-Requested-With sızıntısından izole ederek yükle
                 val isProtectedPlayerEmbed =
                     (url.contains("hdfilmcehennemi.mobi/video/embed/", ignoreCase = true) && !url.contains("/kn/", ignoreCase = true)) ||
                         url.contains("/rplayer/", ignoreCase = true) ||
@@ -509,9 +509,23 @@ class MainActivity : Activity() {
                 val acceptHeader = request.requestHeaders?.entries
                     ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }
                     ?.value.orEmpty()
+                val reqPathLower = (Uri.parse(url).path ?: "").lowercase()
+                val isStaticAsset = reqPathLower.endsWith(".css") || reqPathLower.endsWith(".js") ||
+                    reqPathLower.endsWith(".mjs") || reqPathLower.endsWith(".json") ||
+                    reqPathLower.endsWith(".svg") || reqPathLower.endsWith(".png") ||
+                    reqPathLower.endsWith(".jpg") || reqPathLower.endsWith(".jpeg") ||
+                    reqPathLower.endsWith(".webp") || reqPathLower.endsWith(".gif") ||
+                    reqPathLower.endsWith(".ico") || reqPathLower.endsWith(".woff") ||
+                    reqPathLower.endsWith(".woff2") || reqPathLower.endsWith(".ttf") ||
+                    reqPathLower.endsWith(".eot") || reqPathLower.endsWith(".m3u8") ||
+                    reqPathLower.endsWith(".mpd") || reqPathLower.endsWith(".ts") ||
+                    reqPathLower.endsWith(".m4s") || reqPathLower.endsWith(".mp4") ||
+                    reqPathLower.endsWith(".webm") || reqPathLower.endsWith(".vtt") ||
+                    reqPathLower.endsWith(".srt")
                 if (request.method.equals("GET", ignoreCase = true) &&
                     isProtectedPlayerEmbed &&
-                    (acceptHeader.contains("text/html", ignoreCase = true) || !request.isForMainFrame)
+                    !isStaticAsset &&
+                    acceptHeader.contains("text/html", ignoreCase = true)
                 ) {
                     val cleanMobiResp = fetchCleanMobiEmbedHtml(url, request)
                     if (cleanMobiResp != null) {

@@ -501,10 +501,17 @@ class MainActivity : Activity() {
                     )
                 }
 
-                // hdfilmcehennemi "Close" (hdfilmcehennemi.mobi) gömülü oynatıcısını X-Requested-With sızıntısından tamamen izole ederek yükle
+                // hdfilmcehennemi "Close" (hdfilmcehennemi.mobi) ve Rapidrame (/rplayer/) gömülü oynatıcılarını X-Requested-With sızıntısından izole ederek yükle
+                val isProtectedPlayerEmbed =
+                    (url.contains("hdfilmcehennemi.mobi/video/embed/", ignoreCase = true) && !url.contains("/kn/", ignoreCase = true)) ||
+                        url.contains("/rplayer/", ignoreCase = true) ||
+                        url.contains("rapidrame", ignoreCase = true)
+                val acceptHeader = request.requestHeaders?.entries
+                    ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }
+                    ?.value.orEmpty()
                 if (request.method.equals("GET", ignoreCase = true) &&
-                    url.contains("hdfilmcehennemi.mobi/video/embed/", ignoreCase = true) &&
-                    !url.contains("/kn/", ignoreCase = true)
+                    isProtectedPlayerEmbed &&
+                    (acceptHeader.contains("text/html", ignoreCase = true) || !request.isForMainFrame)
                 ) {
                     val cleanMobiResp = fetchCleanMobiEmbedHtml(url, request)
                     if (cleanMobiResp != null) {
@@ -737,6 +744,12 @@ class MainActivity : Activity() {
                         cm.setCookie(url, sc)
                     }
                 }
+            }
+
+            val contentType = conn.contentType.orEmpty()
+            if (contentType.isNotBlank() && !contentType.contains("text/html", ignoreCase = true)) {
+                conn.disconnect()
+                return null
             }
 
             val rawStream = conn.inputStream

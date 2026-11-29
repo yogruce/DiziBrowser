@@ -93,15 +93,11 @@ object AppUpdater {
                             .show()
                     } else if (!silentIfUpToDate) {
                         AlertDialog.Builder(activity)
-                            .setTitle("✅ Uygulamanız Güncel")
+                            .setTitle("✅ Güncelsiniz")
                             .setMessage(
-                                "Şu anda en güncel sürümü (v$currentName - Sürüm Kodu: $currentCode) kullanıyorsunuz.\n\n" +
-                                    "Yine de GitHub'daki son APK dosyasını yeniden indirip üzerine kurmak ister misiniz?"
+                                "Şu anda en güncel sürümü (v$currentName - Sürüm Kodu: $currentCode) kullanıyorsunuz."
                             )
-                            .setPositiveButton("Yeniden İndir ve Kur") { _, _ ->
-                                downloadAndInstallApk(activity, apkUrl)
-                            }
-                            .setNegativeButton("Tamam", null)
+                            .setPositiveButton("Tamam", null)
                             .show()
                     }
                 }

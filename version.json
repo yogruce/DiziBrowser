@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "1.7.1",
+  "versionCode": 21,
+  "versionName": "1.7.2",
   "apkUrl": "https://raw.githubusercontent.com/yogruce/DiziBrowser/main/DiziBrowser-TV-v1.0.apk",
-  "changelog": "• Rapidrame & Close Oynatıcı / CSS Düzeltmesi (v1.7.1): WebView WV.* paket maskelemesi ve HTML iframe izolasyonu düzeltilerek 'Bu uygulama desteklenmiyor' hatası ve dev ikon / bozuk CSS sorunu giderildi.\n• Player İçi Reklam & Kaynak Seçimi: Oynatıcı içi reklamlarda donma giderildi ve serbest kaynak seçimi sağlandı.\n• Tam Ekran İleri/Geri Sarma & Arayüz: Sarma sırasında tam ekrandan çıkma/bot kontrolü önlendi, Ana Ekran butonu ikon yapıldı."
+  "changelog": "• Dev Home İkonu & Rapidrame Yönlendirme Düzeltmesi (v1.7.2): Rapidrame (/rplayer/) iframe isteklerinde yanlışlıkla 'Sec-Fetch-Site: cross-site' gönderilip ana sayfaya (dev Home SVG ikonu) yönlendirilmesi engellendi; 'same-origin' korundu ve ana sayfa yönlendirmeleri kapatıldı.\n• Tam R8 WebView Paket Maskelemesi: Tüm TV WebView sürümlerinde 'Bu uygulama desteklenmiyor' hatası engellendi."
 }

@@ -710,28 +710,40 @@ class MainActivity : Activity() {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 useCaches = false
             }
 
             val reqHeaders = request.requestHeaders ?: emptyMap()
-            var hasReferer = false
+            var refererValue = ""
+            var reqSecFetchSite = ""
             for ((k, v) in reqHeaders) {
                 val kl = k.lowercase()
                 if (kl == "x-requested-with" ||
                     kl == "accept-encoding" ||
                     kl == "host" ||
                     kl == "connection" ||
-                    kl.startsWith("sec-ch-ua")
+                    kl.startsWith("sec-ch-ua") ||
+                    kl.startsWith("sec-fetch-")
                 ) {
+                    if (kl == "sec-fetch-site") reqSecFetchSite = v
                     continue
                 }
-                if (kl == "referer") hasReferer = true
+                if (kl == "referer") refererValue = v
                 conn.setRequestProperty(k, v)
             }
-            if (!hasReferer) {
-                conn.setRequestProperty("Referer", "https://www.hdfilmcehennemi.nl/")
+            if (refererValue.isBlank()) {
+                refererValue = "https://www.hdfilmcehennemi.nl/"
+                conn.setRequestProperty("Referer", refererValue)
             }
+            val reqHost = try { Uri.parse(url).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
+            val refHost = try { Uri.parse(refererValue).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
+            val secFetchSite = when {
+                reqHost.isNotBlank() && reqHost == refHost -> "same-origin"
+                reqSecFetchSite.isNotBlank() -> reqSecFetchSite
+                else -> "cross-site"
+            }
+
             conn.setRequestProperty("User-Agent", desktopUserAgent)
             conn.setRequestProperty(
                 "Sec-CH-UA",
@@ -741,7 +753,7 @@ class MainActivity : Activity() {
             conn.setRequestProperty("Sec-CH-UA-Platform", "\"Windows\"")
             conn.setRequestProperty("Sec-Fetch-Dest", "iframe")
             conn.setRequestProperty("Sec-Fetch-Mode", "navigate")
-            conn.setRequestProperty("Sec-Fetch-Site", "cross-site")
+            conn.setRequestProperty("Sec-Fetch-Site", secFetchSite)
 
             val cookie = CookieManager.getInstance().getCookie(url)
             if (!cookie.isNullOrBlank()) {
@@ -781,7 +793,9 @@ class MainActivity : Activity() {
             if (bytes.isEmpty()) return null
 
             val html = String(bytes, Charsets.UTF_8)
-            if (html.contains("Bu uygulama desteklenmiyor", ignoreCase = true)) {
+            if (html.contains("Bu uygulama desteklenmiyor", ignoreCase = true) ||
+                (html.contains("Filmler", ignoreCase = true) && html.contains("Diziler", ignoreCase = true))
+            ) {
                 return null
             }
 

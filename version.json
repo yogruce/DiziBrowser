@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "1.7.2",
+  "versionCode": 22,
+  "versionName": "1.7.3",
   "apkUrl": "https://raw.githubusercontent.com/yogruce/DiziBrowser/main/DiziBrowser-TV-v1.0.apk",
-  "changelog": "• Dev Home İkonu & Rapidrame Yönlendirme Düzeltmesi (v1.7.2): Rapidrame (/rplayer/) iframe isteklerinde yanlışlıkla 'Sec-Fetch-Site: cross-site' gönderilip ana sayfaya (dev Home SVG ikonu) yönlendirilmesi engellendi; 'same-origin' korundu ve ana sayfa yönlendirmeleri kapatıldı.\n• Tam R8 WebView Paket Maskelemesi: Tüm TV WebView sürümlerinde 'Bu uygulama desteklenmiyor' hatası engellendi."
+  "changelog": "• Kesin CSS & Dev Home İkonu Çözümü (v1.7.3): hdfilmcehennemi üzerindeki tüm CSS, JS, HTML ve oynatıcı (Close / Rapidrame) istekleri X-Requested-With sızıntısından ve bozuk önbellekten tamamen izole edildi; ayrıca sayfa içi SVG ikon boyut koruyucusu eklendi."
 }

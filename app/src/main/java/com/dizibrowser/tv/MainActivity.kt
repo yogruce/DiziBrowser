@@ -332,11 +332,11 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
-        // Önce WebView motorunu ve BuildInfo'yu gerçek paket adıyla başlat (NameNotFoundException çökmesini önler),
-        // hemen ardından AwSettings (WV.*) için X-Requested-With paket maskesini (com.tcl.browser) aktif et!
+        // Önce WebView motorunu ve BuildInfo'yu AwSettings'e dokunmadan gerçek paket adıyla başlat,
+        // hemen ardından AwSettings için X-Requested-With paket maskesini (com.tcl.browser) aktif et!
         try {
             DiziApplication.spoofPackageNameForWebView = false
-            WebSettings.getDefaultUserAgent(this)
+            CookieManager.getInstance()
         } catch (_: Exception) {}
         DiziApplication.spoofPackageNameForWebView = true
 
@@ -489,6 +489,11 @@ class MainActivity : Activity() {
                     updateBlockedCounterUi("🛡️ Reklam / yönlendirme engellendi")
                     return true
                 }
+
+                if (request.isForMainFrame && url.contains("hdfilmcehennemi", ignoreCase = true)) {
+                    view.loadUrl(url, mapOf("X-Requested-With" to "com.tcl.browser"))
+                    return true
+                }
                 return false
             }
 
@@ -506,31 +511,24 @@ class MainActivity : Activity() {
                     )
                 }
 
-                // hdfilmcehennemi "Close" (hdfilmcehennemi.mobi) ve Rapidrame (/rplayer/) gömülü oynatıcı HTML sayfalarını X-Requested-With sızıntısından izole ederek yükle
-                val isProtectedPlayerEmbed =
-                    (url.contains("hdfilmcehennemi.mobi/video/embed/", ignoreCase = true) && !url.contains("/kn/", ignoreCase = true)) ||
-                        url.contains("/rplayer/", ignoreCase = true) ||
-                        url.contains("rapidrame", ignoreCase = true)
-                val acceptHeader = request.requestHeaders?.entries
-                    ?.firstOrNull { it.key.equals("Accept", ignoreCase = true) }
-                    ?.value.orEmpty()
+                // hdfilmcehennemi ana sayfa, CSS, JS ve gömülü oynatıcı (Close / Rapidrame) isteklerini X-Requested-With sızıntısından tamamen izole ederek yükle
                 val reqPathLower = (Uri.parse(url).path ?: "").lowercase()
-                val isStaticAsset = reqPathLower.endsWith(".css") || reqPathLower.endsWith(".js") ||
-                    reqPathLower.endsWith(".mjs") || reqPathLower.endsWith(".json") ||
-                    reqPathLower.endsWith(".svg") || reqPathLower.endsWith(".png") ||
-                    reqPathLower.endsWith(".jpg") || reqPathLower.endsWith(".jpeg") ||
-                    reqPathLower.endsWith(".webp") || reqPathLower.endsWith(".gif") ||
-                    reqPathLower.endsWith(".ico") || reqPathLower.endsWith(".woff") ||
-                    reqPathLower.endsWith(".woff2") || reqPathLower.endsWith(".ttf") ||
-                    reqPathLower.endsWith(".eot") || reqPathLower.endsWith(".m3u8") ||
-                    reqPathLower.endsWith(".mpd") || reqPathLower.endsWith(".ts") ||
-                    reqPathLower.endsWith(".m4s") || reqPathLower.endsWith(".mp4") ||
-                    reqPathLower.endsWith(".webm") || reqPathLower.endsWith(".vtt") ||
-                    reqPathLower.endsWith(".srt")
+                val isMediaStream = reqPathLower.endsWith(".ts") || reqPathLower.endsWith(".m4s") ||
+                    reqPathLower.endsWith(".m3u8") || reqPathLower.endsWith(".mpd") ||
+                    reqPathLower.endsWith(".mp4") || reqPathLower.endsWith(".webm") ||
+                    reqPathLower.endsWith(".aac") || reqPathLower.endsWith(".mp3")
+                val refererHeader = request.requestHeaders?.entries
+                    ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                    ?.value.orEmpty()
+                val isHdfilmFamily =
+                    url.contains("hdfilmcehennemi", ignoreCase = true) ||
+                        refererHeader.contains("hdfilmcehennemi", ignoreCase = true) ||
+                        url.contains("rapidrame", ignoreCase = true)
+
                 if (request.method.equals("GET", ignoreCase = true) &&
-                    isProtectedPlayerEmbed &&
-                    !isStaticAsset &&
-                    acceptHeader.contains("text/html", ignoreCase = true)
+                    isHdfilmFamily &&
+                    !isMediaStream &&
+                    !url.contains("/kn/", ignoreCase = true)
                 ) {
                     val cleanMobiResp = fetchCleanMobiEmbedHtml(url, request)
                     if (cleanMobiResp != null) {
@@ -706,106 +704,138 @@ class MainActivity : Activity() {
     private fun fetchCleanMobiEmbedHtml(url: String, request: WebResourceRequest): WebResourceResponse? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                instanceFollowRedirects = false
-                useCaches = false
-            }
-
-            val reqHeaders = request.requestHeaders ?: emptyMap()
-            var refererValue = ""
-            var reqSecFetchSite = ""
-            for ((k, v) in reqHeaders) {
-                val kl = k.lowercase()
-                if (kl == "x-requested-with" ||
-                    kl == "accept-encoding" ||
-                    kl == "host" ||
-                    kl == "connection" ||
-                    kl.startsWith("sec-ch-ua") ||
-                    kl.startsWith("sec-fetch-")
-                ) {
-                    if (kl == "sec-fetch-site") reqSecFetchSite = v
-                    continue
+            val isEmbedRequest = url.contains("/rplayer/", ignoreCase = true) ||
+                url.contains("/video/embed/", ignoreCase = true) ||
+                url.contains("rapidrame", ignoreCase = true)
+            var currentUrl = url
+            var redirects = 0
+            while (redirects < 4) {
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    instanceFollowRedirects = false
+                    useCaches = false
                 }
-                if (kl == "referer") refererValue = v
-                conn.setRequestProperty(k, v)
-            }
-            if (refererValue.isBlank()) {
-                refererValue = "https://www.hdfilmcehennemi.nl/"
-                conn.setRequestProperty("Referer", refererValue)
-            }
-            val reqHost = try { Uri.parse(url).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
-            val refHost = try { Uri.parse(refererValue).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
-            val secFetchSite = when {
-                reqHost.isNotBlank() && reqHost == refHost -> "same-origin"
-                reqSecFetchSite.isNotBlank() -> reqSecFetchSite
-                else -> "cross-site"
-            }
 
-            conn.setRequestProperty("User-Agent", desktopUserAgent)
-            conn.setRequestProperty(
-                "Sec-CH-UA",
-                "\"Not(A:Brand\";v=\"99\", \"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\""
-            )
-            conn.setRequestProperty("Sec-CH-UA-Mobile", "?0")
-            conn.setRequestProperty("Sec-CH-UA-Platform", "\"Windows\"")
-            conn.setRequestProperty("Sec-Fetch-Dest", "iframe")
-            conn.setRequestProperty("Sec-Fetch-Mode", "navigate")
-            conn.setRequestProperty("Sec-Fetch-Site", secFetchSite)
+                val reqHeaders = request.requestHeaders ?: emptyMap()
+                var refererValue = ""
+                var reqSecFetchSite = ""
+                var reqSecFetchMode = ""
+                var reqSecFetchDest = ""
+                for ((k, v) in reqHeaders) {
+                    val kl = k.lowercase()
+                    if (kl == "x-requested-with" ||
+                        kl == "accept-encoding" ||
+                        kl == "host" ||
+                        kl == "connection" ||
+                        kl.startsWith("sec-ch-ua") ||
+                        kl.startsWith("sec-fetch-")
+                    ) {
+                        if (kl == "sec-fetch-site") reqSecFetchSite = v
+                        if (kl == "sec-fetch-mode") reqSecFetchMode = v
+                        if (kl == "sec-fetch-dest") reqSecFetchDest = v
+                        continue
+                    }
+                    if (kl == "referer") refererValue = v
+                    conn.setRequestProperty(k, v)
+                }
+                if (refererValue.isBlank()) {
+                    refererValue = "https://www.hdfilmcehennemi.nl/"
+                    conn.setRequestProperty("Referer", refererValue)
+                }
+                val reqHost = try { Uri.parse(currentUrl).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
+                val refHost = try { Uri.parse(refererValue).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
+                val secFetchSite = when {
+                    reqHost.isNotBlank() && reqHost == refHost -> "same-origin"
+                    reqSecFetchSite.isNotBlank() -> reqSecFetchSite
+                    else -> "cross-site"
+                }
 
-            val cookie = CookieManager.getInstance().getCookie(url)
-            if (!cookie.isNullOrBlank()) {
-                conn.setRequestProperty("Cookie", cookie)
-            }
+                conn.setRequestProperty("User-Agent", desktopUserAgent)
+                conn.setRequestProperty(
+                    "Sec-CH-UA",
+                    "\"Not(A:Brand\";v=\"99\", \"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\""
+                )
+                conn.setRequestProperty("Sec-CH-UA-Mobile", "?0")
+                conn.setRequestProperty("Sec-CH-UA-Platform", "\"Windows\"")
+                conn.setRequestProperty("Sec-Fetch-Dest", reqSecFetchDest.ifBlank { if (isEmbedRequest) "iframe" else "empty" })
+                conn.setRequestProperty("Sec-Fetch-Mode", reqSecFetchMode.ifBlank { if (isEmbedRequest) "navigate" else "no-cors" })
+                conn.setRequestProperty("Sec-Fetch-Site", secFetchSite)
 
-            val status = conn.responseCode
-            if (status !in 200..299) {
-                conn.disconnect()
-                return null
-            }
+                val cookie = CookieManager.getInstance().getCookie(currentUrl)
+                if (!cookie.isNullOrBlank()) {
+                    conn.setRequestProperty("Cookie", cookie)
+                }
 
-            val headerFields = conn.headerFields
-            val setCookies = headerFields["Set-Cookie"] ?: headerFields["set-cookie"]
-            if (!setCookies.isNullOrEmpty()) {
-                val cm = CookieManager.getInstance()
-                for (sc in setCookies) {
-                    if (!sc.isNullOrBlank()) {
-                        cm.setCookie(url, sc)
+                val status = conn.responseCode
+                val headerFields = conn.headerFields
+                val setCookies = headerFields["Set-Cookie"] ?: headerFields["set-cookie"]
+                if (!setCookies.isNullOrEmpty()) {
+                    val cm = CookieManager.getInstance()
+                    for (sc in setCookies) {
+                        if (!sc.isNullOrBlank()) {
+                            cm.setCookie(currentUrl, sc)
+                        }
                     }
                 }
+
+                if (status in 300..399) {
+                    val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                    conn.disconnect()
+                    if (loc.isBlank()) return null
+                    val nextUrl = URL(URL(currentUrl), loc).toString()
+                    val nextPath = try { Uri.parse(nextUrl).path.orEmpty() } catch (_: Exception) { "" }
+                    if (isEmbedRequest && (nextPath.isEmpty() || nextPath == "/")) {
+                        return null
+                    }
+                    currentUrl = nextUrl
+                    redirects++
+                    continue
+                }
+
+                if (status !in 200..299) {
+                    conn.disconnect()
+                    return null
+                }
+                break
+            }
+            val activeConn = conn ?: return null
+            val headerFields = activeConn.headerFields
+
+            val pathLower = (Uri.parse(currentUrl).path ?: "").lowercase()
+            val rawContentType = activeConn.contentType.orEmpty()
+            val serverMime = rawContentType.substringBefore(';').trim().lowercase()
+            val inferredMime = when {
+                pathLower.endsWith(".css") -> "text/css"
+                pathLower.endsWith(".js") || pathLower.endsWith(".mjs") -> "application/javascript"
+                pathLower.endsWith(".json") -> "application/json"
+                pathLower.endsWith(".svg") -> "image/svg+xml"
+                pathLower.endsWith(".woff2") -> "font/woff2"
+                pathLower.endsWith(".woff") -> "font/woff"
+                pathLower.endsWith(".ttf") -> "font/ttf"
+                pathLower.endsWith(".png") -> "image/png"
+                pathLower.endsWith(".jpg") || pathLower.endsWith(".jpeg") -> "image/jpeg"
+                pathLower.endsWith(".webp") -> "image/webp"
+                pathLower.endsWith(".gif") -> "image/gif"
+                pathLower.endsWith(".ico") -> "image/x-icon"
+                serverMime.isNotBlank() -> serverMime
+                else -> "text/html"
             }
 
-            val contentType = conn.contentType.orEmpty()
-            if (contentType.isNotBlank() && !contentType.contains("text/html", ignoreCase = true)) {
-                conn.disconnect()
+            if ((pathLower.endsWith(".css") || pathLower.endsWith(".js")) && serverMime == "text/html") {
+                activeConn.disconnect()
                 return null
             }
 
-            val rawStream = conn.inputStream
-            val decodedStream = if (conn.contentEncoding?.equals("gzip", ignoreCase = true) == true) {
+            val rawStream = activeConn.inputStream
+            val decodedStream = if (activeConn.contentEncoding?.equals("gzip", ignoreCase = true) == true) {
                 GZIPInputStream(rawStream)
             } else {
                 rawStream
             }
             val bytes = decodedStream.use { it.readBytes() }
             if (bytes.isEmpty()) return null
-
-            val html = String(bytes, Charsets.UTF_8)
-            if (html.contains("Bu uygulama desteklenmiyor", ignoreCase = true) ||
-                (html.contains("Filmler", ignoreCase = true) && html.contains("Diziler", ignoreCase = true))
-            ) {
-                return null
-            }
-
-            // DOCUMENT_START_SCRIPT desteklemeyen TV WebView'leri için evrensel betiği <head> başına doğrudan yerleştir
-            val universalScriptTag = "<script>" + getUniversalAllFramesScript() + "</script>"
-            val patchedHtml = if (html.contains("<head>", ignoreCase = true)) {
-                html.replaceFirst(Regex("<head>", RegexOption.IGNORE_CASE), "<head>$universalScriptTag")
-            } else {
-                universalScriptTag + html
-            }
 
             val respHeaders = mutableMapOf<String, String>()
             for ((k, values) in headerFields) {
@@ -821,6 +851,43 @@ class MainActivity : Activity() {
                     continue
                 }
                 respHeaders[k] = values.joinToString(", ")
+            }
+            respHeaders["Access-Control-Allow-Origin"] = "*"
+
+            if (!inferredMime.equals("text/html", ignoreCase = true)) {
+                val encoding = if (inferredMime.startsWith("text/") ||
+                    inferredMime.contains("javascript") ||
+                    inferredMime.contains("json") ||
+                    inferredMime.contains("xml")
+                ) "utf-8" else null
+                return WebResourceResponse(
+                    inferredMime,
+                    encoding,
+                    200,
+                    "OK",
+                    respHeaders,
+                    ByteArrayInputStream(bytes)
+                )
+            }
+
+            val html = String(bytes, Charsets.UTF_8)
+            if (html.contains("Bu uygulama desteklenmiyor", ignoreCase = true)) {
+                return null
+            }
+            if (isEmbedRequest && html.contains("Filmler", ignoreCase = true) && html.contains("Diziler", ignoreCase = true)) {
+                return null
+            }
+
+            val svgGuardStyleTag = "<style id=\"__db_svg_guard\">" +
+                "header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg:not([width]):not([height]) { max-width: 32px !important; max-height: 32px !important; } " +
+                "</style>"
+            val universalScriptTag = svgGuardStyleTag + "<script>" + getUniversalAllFramesScript() + "</script>"
+            val headIdx = html.indexOf("<head", ignoreCase = true)
+            val headCloseIdx = if (headIdx != -1) html.indexOf('>', headIdx) else -1
+            val patchedHtml = if (headCloseIdx != -1) {
+                html.substring(0, headCloseIdx + 1) + universalScriptTag + html.substring(headCloseIdx + 1)
+            } else {
+                universalScriptTag + html
             }
 
             WebResourceResponse(
@@ -2479,6 +2546,10 @@ class MainActivity : Activity() {
                                 outline: 3px solid #00E5FF !important;
                                 outline-offset: 2px !important;
                                 box-shadow: 0 0 12px #00E5FF !important;
+                            }
+                            header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg:not([width]):not([height]) {
+                                max-width: 32px !important;
+                                max-height: 32px !important;
                             }
                         `;
                         document.head.appendChild(st);

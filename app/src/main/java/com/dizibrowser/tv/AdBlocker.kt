@@ -155,9 +155,8 @@ object AdBlocker {
                         document[sym] = true;
                         var style = document.createElement('style');
                         style.innerHTML = `
-                            iframe[src*="ads"], iframe[src*="doubleclick"], iframe[src*="pop"],
+                            iframe[src*="ads"], iframe[src*="doubleclick"],
                             div[class*="rek-"], div[id*="reklam"], .reklam-alani, .ads-banner,
-                            .popup-overlay, .ad-overlay, #preroll-ad, .preroll-container,
                             a[href*="bet"], a[href*="casino"], a[target="_blank"][rel*="nofollow"] > img {
                                 display: none !important;
                                 visibility: hidden !important;

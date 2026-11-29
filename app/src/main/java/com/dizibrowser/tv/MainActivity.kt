@@ -1931,6 +1931,10 @@ class MainActivity : Activity() {
                             needFullscreenGesture = false;
                             return;
                         }
+                        var t = e.target;
+                        if (t && t.closest && t.closest('button, a, select, option, .alternative-link, .alternative-links, [role="tab"]')) {
+                            return;
+                        }
                         var v = activePlayingVideo || document.querySelector('video');
                         if (!v) return;
 
@@ -1957,32 +1961,9 @@ class MainActivity : Activity() {
                     window.addEventListener(evtName, onCaptureGestureForFullscreen, true);
                 });
 
-                // 4) Tüm <iframe>'lere autoplay ve fullscreen izni tanımla & birden fazla kaynak varsa Close yerine çalışan alternatife geç
-                var switchedFromCloseOnce = false;
+                // 4) Tüm <iframe>'lere autoplay ve fullscreen izni tanımla (kullanıcının kaynak seçimine müdahale etme!)
                 function upgradeAllIframes() {
                     try {
-                        if (isTopFrame && !switchedFromCloseOnce) {
-                            var activeGroup = document.querySelector('.alternative-links[data-active="1"]') || document;
-                            var altBtns = activeGroup.querySelectorAll('button.alternative-link');
-                            if (altBtns.length > 1) {
-                                var closeActive = false;
-                                var fallbackBtn = null;
-                                for (var b = 0; b < altBtns.length; b++) {
-                                    var btnText = (altBtns[b].innerText || altBtns[b].textContent || '').trim().toLowerCase();
-                                    var isActive = altBtns[b].getAttribute('data-active') === '1' || altBtns[b].classList.contains('active');
-                                    if (btnText.indexOf('close') !== -1) {
-                                        if (isActive) closeActive = true;
-                                    } else if (!fallbackBtn) {
-                                        fallbackBtn = altBtns[b];
-                                    }
-                                }
-                                if (closeActive && fallbackBtn) {
-                                    switchedFromCloseOnce = true;
-                                    fallbackBtn.click();
-                                }
-                            }
-                        }
-
                         var iframes = document.querySelectorAll('iframe');
                         for (var i = 0; i < iframes.length; i++) {
                             var ifr = iframes[i];
@@ -1992,6 +1973,35 @@ class MainActivity : Activity() {
                                 ifr.setAttribute('allowfullscreen', 'true');
                                 ifr.setAttribute('webkitallowfullscreen', 'true');
                                 ifr.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+                            }
+                        }
+                    } catch(e) {}
+                }
+
+                // 4.5) Player içi reklam (preroll / VAST / Skip Ad) çıkınca donmayı önle ve otomatik atla
+                function handleInPlayerAds() {
+                    try {
+                        var skipBtns = document.querySelectorAll('.jw-skip, .vjs-skip-ad-button, [class*="skip-ad" i], [class*="ad-skip" i], [id*="skip-ad" i]');
+                        for (var s = 0; s < skipBtns.length; s++) {
+                            var sb = skipBtns[s];
+                            if (sb.disabled) continue;
+                            var sr = sb.getBoundingClientRect();
+                            if (sr.width > 10 && sr.height > 10) {
+                                sb.click();
+                            }
+                        }
+
+                        var adContainers = document.querySelectorAll('.ad-showing, .vjs-ad-playing, .jw-flag-ads');
+                        for (var c = 0; c < adContainers.length; c++) {
+                            var adVideos = adContainers[c].querySelectorAll('video');
+                            for (var j = 0; j < adVideos.length; j++) {
+                                var av = adVideos[j];
+                                if (isFinite(av.duration) && av.duration > 0 && av.duration <= 120) {
+                                    if (av.currentTime < av.duration - 0.2) {
+                                        av.muted = true;
+                                        av.currentTime = Math.max(0, av.duration - 0.1);
+                                    }
+                                }
                             }
                         }
                     } catch(e) {}
@@ -2321,6 +2331,8 @@ class MainActivity : Activity() {
                         if (isTopFrame) {
                             checkAndReportNextEpisode();
                         }
+                        upgradeAllIframes();
+                        handleInPlayerAds();
                         tryAutoPlayInCurrentFrame();
 
                         var videos = document.querySelectorAll('video');

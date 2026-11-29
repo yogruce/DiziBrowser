@@ -18,9 +18,24 @@ class DiziApplication : Application() {
                 for (el in trace) {
                     val cls = el.className
                     val method = el.methodName
-                    if (cls.contains("AwSettings") || method.contains("AllowListHeader")) {
+                    if (cls == "com.dizibrowser.tv.DiziApplication" ||
+                        cls == "com.dizibrowser.tv.DiziApplication\$Companion" ||
+                        cls == "com.dizibrowser.tv.MainActivity" ||
+                        cls == "android.content.ContextWrapper" ||
+                        cls == "android.content.Context" ||
+                        cls == "java.lang.Thread"
+                    ) {
+                        continue
+                    }
+                    if (cls.contains("AwSettings") ||
+                        method.contains("AllowListHeader") ||
+                        cls.startsWith("WV.") ||
+                        cls.startsWith("org.chromium.") ||
+                        cls.startsWith("com.android.webview.")
+                    ) {
                         return SPOOFED_BROWSER_PACKAGE
                     }
+                    break
                 }
                 defaultPkg
             } catch (_: Exception) {

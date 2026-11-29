@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "1.7.0",
+  "versionCode": 20,
+  "versionName": "1.7.1",
   "apkUrl": "https://raw.githubusercontent.com/yogruce/DiziBrowser/main/DiziBrowser-TV-v1.0.apk",
-  "changelog": "• Tam Ekran Yön Tuşlarıyla İleri/Geri Sarma (v1.7.0): Sadece tam ekrandayken kumandadaki Sağ/Sol yön tuşlarıyla videoyu +10 sn / -10 sn sarma (tüm gömülü iframe oynatıcılar dahil) ve anlık süre göstergesi eklendi.\n• İleri Sararak Otomatik Sonraki Bölüm: Oto-Bölüm açıkken ileri sararak bölüm sonuna ulaşıldığında otomatik olarak sonraki bölüme geçiş eklendi."
+  "changelog": "• Rapidrame & Close Oynatıcı / CSS Düzeltmesi (v1.7.1): WebView WV.* paket maskelemesi ve HTML iframe izolasyonu düzeltilerek 'Bu uygulama desteklenmiyor' hatası ve dev ikon / bozuk CSS sorunu giderildi.\n• Player İçi Reklam & Kaynak Seçimi: Oynatıcı içi reklamlarda donma giderildi ve serbest kaynak seçimi sağlandı.\n• Tam Ekran İleri/Geri Sarma & Arayüz: Sarma sırasında tam ekrandan çıkma/bot kontrolü önlendi, Ana Ekran butonu ikon yapıldı."
 }

@@ -332,7 +332,12 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
-        // WebView ve BuildInfo ilk kez başlatılırken de X-Requested-With paket maskesi (com.tcl.browser) aktif olmalı
+        // Önce WebView motorunu ve BuildInfo'yu gerçek paket adıyla başlat (NameNotFoundException çökmesini önler),
+        // hemen ardından AwSettings (WV.*) için X-Requested-With paket maskesini (com.tcl.browser) aktif et!
+        try {
+            DiziApplication.spoofPackageNameForWebView = false
+            WebSettings.getDefaultUserAgent(this)
+        } catch (_: Exception) {}
         DiziApplication.spoofPackageNameForWebView = true
 
         web = object : WebView(this) {

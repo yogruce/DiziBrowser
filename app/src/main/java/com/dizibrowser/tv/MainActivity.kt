@@ -112,6 +112,8 @@ class MainActivity : Activity() {
 
     private var lastRecordedUrl = ""
     private var lastRecordAt = 0L
+    @Volatile
+    private var lastMainFrameUrl: String = ""
 
     // Otomatik Sonraki Bölüm, Otomatik Oynatma ve Otomatik Tam Ekran Durumu
     private var isAutoNextEnabled = true
@@ -540,6 +542,7 @@ class MainActivity : Activity() {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                lastMainFrameUrl = url
                 detectedNextEpisodeUrl = ""
                 detectedNextEpisodeLabel = ""
                 isNetflixCountdownCancelledForCurrentPage = false
@@ -556,6 +559,7 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                lastMainFrameUrl = url
                 addressBar.setText(url)
                 updateFavoriteButtonState(url)
                 updateBackButtonVisual()
@@ -741,7 +745,20 @@ class MainActivity : Activity() {
                     conn.setRequestProperty(k, v)
                 }
                 if (refererValue.isBlank()) {
-                    refererValue = "https://www.hdfilmcehennemi.nl/"
+                    refererValue = try {
+                        val cur = lastMainFrameUrl
+                        if (cur.contains("hdfilmcehennemi", ignoreCase = true)) {
+                            val u = Uri.parse(cur)
+                            "${u.scheme ?: "https"}://${u.host}/"
+                        } else if (currentUrl.contains("hdfilmcehennemi", ignoreCase = true) && !isEmbedRequest) {
+                            val u = Uri.parse(currentUrl)
+                            "${u.scheme ?: "https"}://${u.host}/"
+                        } else {
+                            "https://www.hdfilmcehennemi.is/"
+                        }
+                    } catch (_: Exception) {
+                        "https://www.hdfilmcehennemi.is/"
+                    }
                     conn.setRequestProperty("Referer", refererValue)
                 }
                 val reqHost = try { Uri.parse(currentUrl).host?.lowercase().orEmpty() } catch (_: Exception) { "" }
@@ -879,7 +896,8 @@ class MainActivity : Activity() {
             }
 
             val svgGuardStyleTag = "<style id=\"__db_svg_guard\">" +
-                "header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg:not([width]):not([height]) { max-width: 32px !important; max-height: 32px !important; } " +
+                "svg.svg-inline--fa { width: 1em; height: 1em; vertical-align: -0.125em; } " +
+                "header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg.svg-inline--fa, svg.search-icon, svg.light-mode, svg.dark-mode, svg:not([width]):not([height]) { max-width: 28px !important; max-height: 28px !important; } " +
                 "</style>"
             val universalScriptTag = svgGuardStyleTag + "<script>" + getUniversalAllFramesScript() + "</script>"
             val headIdx = html.indexOf("<head", ignoreCase = true)
@@ -2547,9 +2565,14 @@ class MainActivity : Activity() {
                                 outline-offset: 2px !important;
                                 box-shadow: 0 0 12px #00E5FF !important;
                             }
-                            header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg:not([width]):not([height]) {
-                                max-width: 32px !important;
-                                max-height: 32px !important;
+                            svg.svg-inline--fa {
+                                width: 1em;
+                                height: 1em;
+                                vertical-align: -0.125em;
+                            }
+                            header svg, nav svg, a svg, button svg, li svg, .navbar svg, .header svg, svg.svg-inline--fa, svg.search-icon, svg.light-mode, svg.dark-mode, svg:not([width]):not([height]) {
+                                max-width: 28px !important;
+                                max-height: 28px !important;
                             }
                         `;
                         document.head.appendChild(st);

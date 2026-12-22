@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>DiziBrowser Birlikte İzle</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 340px;
+      background: #0D1117;
+      color: #E6EDF3;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #21262D;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #00E5FF;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      background: #21262D;
+      color: #8B949E;
+    }
+    .badge.active {
+      background: rgba(35, 134, 54, 0.25);
+      color: #7EE787;
+      border: 1px solid #238636;
+    }
+    .card {
+      background: #161B22;
+      border: 1px solid #30363D;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .desc {
+      font-size: 12px;
+      color: #8B949E;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .room-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0D1117;
+      border: 1px solid #238636;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .room-code {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #7EE787;
+    }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      margin-bottom: 8px;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:last-child { margin-bottom: 0; }
+    .btn-create { background: #238636; color: #fff; }
+    .btn-join { background: #1F6FEB; color: #fff; }
+    .btn-sync { background: #21262D; color: #00E5FF; border: 1px solid #30363D; }
+    .btn-bind { background: #21262D; color: #D2A8FF; border: 1px solid #30363D; }
+    .btn-leave { background: rgba(218, 54, 51, 0.16); color: #FF7B72; border: 1px solid #DA3633; }
+    .btn-copy {
+      background: #21262D;
+      color: #E6EDF3;
+      border: 1px solid #30363D;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .divider {
+      text-align: center;
+      font-size: 11px;
+      color: #6E7681;
+      margin: 8px 0;
+    }
+    input[type="text"] {
+      width: 100%;
+      background: #0D1117;
+      border: 1px solid #30363D;
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-align: center;
+      margin-bottom: 8px;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: #00E5FF;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 12.5px;
+    }
+    .toggle-row + .toggle-row {
+      border-top: 1px solid #21262D;
+    }
+    .status-bar {
+      font-size: 11.5px;
+      color: #8B949E;
+      text-align: center;
+      padding-top: 4px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">👥 DiziBrowser PC</div>
+    <div id="statusBadge" class="badge">Bağlı Değil</div>
+  </div>
+
+  <!-- Oda Kapalıyken -->
+  <div id="inactivePanel" class="card">
+    <div class="desc">
+      Arkadaşınızla (<b>PC ↔ TV</b> veya <b>PC ↔ PC</b>) aynı film/dizi bölümünü saniyesi saniyesine birlikte izleyin.
+    </div>
+    <button id="createBtn" class="btn btn-create">➕ Yeni Oda Kur (5 Haneli Kod)</button>
+    <div class="divider">— veya arkadaşının kodunu gir —</div>
+    <input id="codeInput" type="text" maxlength="10" placeholder="Örn: 48291" autocomplete="off" />
+    <button id="joinBtn" class="btn btn-join">🔗 Odaya Katıl & Senkronize Ol</button>
+  </div>
+
+  <!-- Oda Aktifken -->
+  <div id="activePanel" class="card hidden">
+    <div class="room-box">
+      <div>
+        <div style="font-size:11px;color:#8B949E;">AKTİF ODA KODU</div>
+        <div id="roomCodeText" class="room-code">-----</div>
+      </div>
+      <button id="copyBtn" class="btn-copy">📋 Kopyala</button>
+    </div>
+    <div class="desc" id="tabInfoText">Bu sekme odaya bağlı.</div>
+    <button id="syncBtn" class="btn btn-sync">🔄 Şu Anki Bölüm ve Saniyeyi Gönder</button>
+    <button id="bindTabBtn" class="btn btn-bind hidden">📌 Bu Sekmeyi İzleme Sekmesi Yap</button>
+    <button id="leaveBtn" class="btn btn-leave">🚪 Odadan Ayrıl</button>
+  </div>
+
+  <!-- Kalkan & Ayarlar -->
+  <div class="card">
+    <label class="toggle-row">
+      <span>🛡️ Reklam & Popup Kalkanı</span>
+      <input id="adblockToggle" type="checkbox" checked />
+    </label>
+    <label class="toggle-row">
+      <span>⏭️ Bölüm Sonu Oto-Sonraki</span>
+      <input id="autoNextToggle" type="checkbox" checked />
+    </label>
+  </div>
+
+  <div id="statusText" class="status-bar">Hazır • TV APK v1.7+ ile tam uyumlu</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

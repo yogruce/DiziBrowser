@@ -1,0 +1,33 @@
+==========================================================
+   DiziBrowser Watch Party & Kalkan (PC Eklentisi v2.0)
+   10 Saniyede Kurulum Rehberi (Chrome / Edge / Brave)
+==========================================================
+
+1) Bu ZIP dosyasını bir klasöre çıkarın (örneğin Masaüstü veya Belgeler).
+   (Çıkardığınız klasörü sonradan silmeyin.)
+
+2) Tarayıcınızda (Chrome / Edge / Brave) eklentiler sayfasını açın:
+   - Chrome için adres çubuğuna yazın:  chrome://extensions
+   - Edge için adres çubuğuna yazın:    edge://extensions
+   - Brave için adres çubuğuna yazın:   brave://extensions
+   (veya bu klasördeki "Kurulumu_Baslat.bat" dosyasına çift tıklayın)
+
+3) Sağ üst köşeden "Geliştirici Modu" (Developer Mode) anahtarını AÇIN.
+
+4) Sol üstten "Paketlenmemiş Öğe Yükle" (Load unpacked) butonuna tıklayın
+   ve "pc-extension" klasörünü seçin.
+
+5) Sağ üstteki yapboz (🧩) ikonundan "DiziBrowser Watch Party" eklentisini
+   sabitleyin (📌).
+
+----------------------------------------------------------
+NASIL BİRLİKTE İZLENİR? (TV <-> PC veya PC <-> PC)
+----------------------------------------------------------
+• İzlemek istediğiniz dizi/film sayfasını açın.
+• Sağ üstteki DiziBrowser ikonuna tıklayın:
+  - Oda kurmak için: "➕ Yeni Oda Kur" butonuna basın, oluşan 5 haneli
+    kodu arkadaşınıza gönderin (kod otomatik kopyalanır).
+  - Arkadaşınızın odasına katılmak için: 5 haneli kodu yazıp
+    "🔗 Odaya Katıl" butonuna basın.
+• Biriniz videoyu durdurduğunda, başlattığında, sardığında veya yeni
+  bölüme geçtiğinde diğerinin ekranı otomatik eşitlenir!

@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "1.7.4",
+  "versionCode": 24,
+  "versionName": "1.7.5",
   "apkUrl": "https://raw.githubusercontent.com/yogruce/DiziBrowser/main/DiziBrowser-TV-v1.0.apk",
-  "changelog": "• hdfilmcehennemi.is Büyük İkon & Dinamik Referer Düzeltmesi (v1.7.4): Eski hdfilmcehennemi.nl Referer yerine aktif domain (hdfilmcehennemi.is) dinamik kullanılacak şekilde güncellendi; FontAwesome svg.svg-inline--fa (1em) ve 28px üst sınır koruması güçlendirildi."
+  "changelog": "• TV CSS & Görsel Yüklenmeme Kesin Çözümü (v1.7.5): Eski Android TV'lerde hdfilmcehennemi.is (ISRG Root X2) SSL el sıkışması için modern kök sertifikalar (ISRG Root X1/X2, GTS Root R1/R4) uygulamaya gömüldü; WebView BuildInfo paket maskesi cihazda kurulu güvenli paketle çökmeden başlatılarak alt kaynaklarda (CSS/JS/görsel) X-Requested-With sızıntısı ve 403 engeli tamamen giderildi."
 }

@@ -1,6 +1,7 @@
 package com.dizibrowser.tv
 
 import android.app.Application
+import androidx.webkit.WebViewCompat
 
 class DiziApplication : Application() {
 
@@ -11,6 +12,43 @@ class DiziApplication : Application() {
         @Volatile
         var spoofPackageNameForWebView: Boolean = false
 
+        @Volatile
+        var activeSpoofPackage: String = SPOOFED_BROWSER_PACKAGE
+
+        fun initInstalledSpoofPackage(app: Application) {
+            val prev = spoofPackageNameForWebView
+            spoofPackageNameForWebView = false
+            try {
+                val pm = app.packageManager
+                val candidates = LinkedHashSet<String>()
+                try {
+                    val wvPkg = WebViewCompat.getCurrentWebViewPackage(app)?.packageName
+                    if (!wvPkg.isNullOrBlank() && wvPkg != REAL_PACKAGE_NAME) {
+                        candidates.add(wvPkg)
+                    }
+                } catch (_: Exception) {}
+                candidates.add("com.tcl.browser")
+                candidates.add("com.android.chrome")
+                candidates.add("com.google.android.webview")
+                candidates.add("com.android.webview")
+                candidates.add("com.android.tv.settings")
+                candidates.add("android")
+
+                for (pkg in candidates) {
+                    try {
+                        pm.getPackageInfo(pkg, 0)
+                        activeSpoofPackage = pkg
+                        return
+                    } catch (_: Exception) {}
+                }
+                activeSpoofPackage = SPOOFED_BROWSER_PACKAGE
+            } catch (_: Exception) {
+                activeSpoofPackage = SPOOFED_BROWSER_PACKAGE
+            } finally {
+                spoofPackageNameForWebView = prev
+            }
+        }
+
         fun resolvePackageName(defaultPkg: String): String {
             if (!spoofPackageNameForWebView) return defaultPkg
             return try {
@@ -19,7 +57,6 @@ class DiziApplication : Application() {
                     val cls = el.className
                     val method = el.methodName
                     if (cls.contains("PackageManager") ||
-                        cls.contains("WebViewFactory") ||
                         cls.contains("FileProvider") ||
                         cls.contains("AppUpdater") ||
                         method == "getCurrentVersionCode" ||
@@ -42,31 +79,43 @@ class DiziApplication : Application() {
                     ) {
                         continue
                     }
+                    // İlk gerçek çağırıcı Android çerçevesi veya uygulama sınıflarıysa gerçek paket adını koru
+                    // (AppOps / Binder / WebViewFactory / IPC SecurityException önlenir)
+                    if (cls.startsWith("android.") ||
+                        cls.startsWith("androidx.") ||
+                        cls.startsWith("com.android.internal.") ||
+                        cls.startsWith("java.") ||
+                        cls.startsWith("javax.") ||
+                        cls.startsWith("dalvik.") ||
+                        cls.startsWith("com.dizibrowser.tv.")
+                    ) {
+                        return defaultPkg
+                    }
+                    // Chromium / WebView iç sınıfları (BuildInfo, AwSettings, WV.* R8 sınıfları dahil):
+                    // Cihazda kesinlikle kurulu olan güvenli paket adını döndürerek hem X-Requested-With sızıntısını
+                    // hem de NameNotFoundException çökmesini önle!
                     if (cls.contains("AwSettings") ||
+                        cls.contains("BuildInfo") ||
                         method.contains("AllowListHeader") ||
                         cls.startsWith("WV.") ||
                         cls.startsWith("org.chromium.") ||
                         cls.startsWith("com.android.webview.") ||
                         cls.startsWith("com.google.android.webview.")
                     ) {
-                        return SPOOFED_BROWSER_PACKAGE
+                        return activeSpoofPackage
                     }
-                    if (cls.startsWith("android.app.") ||
-                        cls.startsWith("android.os.") ||
-                        cls.startsWith("android.view.") ||
-                        cls.startsWith("android.content.") ||
-                        cls.startsWith("androidx.") ||
-                        cls.startsWith("com.dizibrowser.tv.")
-                    ) {
-                        return defaultPkg
-                    }
-                    return SPOOFED_BROWSER_PACKAGE
+                    return defaultPkg
                 }
                 defaultPkg
             } catch (_: Exception) {
                 defaultPkg
             }
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        initInstalledSpoofPackage(this)
     }
 
     override fun getPackageName(): String {

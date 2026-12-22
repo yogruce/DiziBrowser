@@ -334,13 +334,12 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
-        // Önce WebView motorunu ve BuildInfo'yu AwSettings'e dokunmadan gerçek paket adıyla başlat,
-        // hemen ardından AwSettings için X-Requested-With paket maskesini (com.tcl.browser) aktif et!
+        // Cihazda kurulu güvenli paket adı (DiziApplication.activeSpoofPackage) ile WebView BuildInfo/AwSettings'i
+        // ilk başlatılıştan itibaren maskele: hem NameNotFoundException çökmesi hem alt kaynak X-Requested-With sızıntısı önlenir!
+        DiziApplication.spoofPackageNameForWebView = true
         try {
-            DiziApplication.spoofPackageNameForWebView = false
             CookieManager.getInstance()
         } catch (_: Exception) {}
-        DiziApplication.spoofPackageNameForWebView = true
 
         web = object : WebView(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -477,7 +476,7 @@ class MainActivity : Activity() {
                 if (url.startsWith("intent://", ignoreCase = true)) {
                     val cleanTarget = extractUrlFromIntentScheme(url)
                     if (cleanTarget != null && isSafeWebUrl(cleanTarget) && !AdBlocker.isBlocked(cleanTarget)) {
-                        view.loadUrl(cleanTarget, mapOf("X-Requested-With" to "com.tcl.browser"))
+                        view.loadUrl(cleanTarget, mapOf("X-Requested-With" to DiziApplication.activeSpoofPackage))
                     }
                     return true
                 }
@@ -493,7 +492,7 @@ class MainActivity : Activity() {
                 }
 
                 if (request.isForMainFrame && url.contains("hdfilmcehennemi", ignoreCase = true)) {
-                    view.loadUrl(url, mapOf("X-Requested-With" to "com.tcl.browser"))
+                    view.loadUrl(url, mapOf("X-Requested-With" to DiziApplication.activeSpoofPackage))
                     return true
                 }
                 return false
@@ -702,7 +701,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadUrlStealth(targetUrl: String) {
-        web.loadUrl(targetUrl, mapOf("X-Requested-With" to "com.tcl.browser"))
+        web.loadUrl(targetUrl, mapOf("X-Requested-With" to DiziApplication.activeSpoofPackage))
     }
 
     private fun fetchCleanMobiEmbedHtml(url: String, request: WebResourceRequest): WebResourceResponse? {
@@ -715,9 +714,10 @@ class MainActivity : Activity() {
             var redirects = 0
             while (redirects < 4) {
                 conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    SslHelper.applyTo(this, applicationContext)
                     requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 8000
+                    connectTimeout = 5500
+                    readTimeout = 5500
                     instanceFollowRedirects = false
                     useCaches = false
                 }
@@ -769,6 +769,26 @@ class MainActivity : Activity() {
                     else -> "cross-site"
                 }
 
+                val curPathLower = (Uri.parse(currentUrl).path ?: "").lowercase()
+                val inferredDest = when {
+                    isEmbedRequest -> "iframe"
+                    request.isForMainFrame -> "document"
+                    curPathLower.endsWith(".css") -> "style"
+                    curPathLower.endsWith(".js") || curPathLower.endsWith(".mjs") -> "script"
+                    curPathLower.endsWith(".png") || curPathLower.endsWith(".jpg") ||
+                        curPathLower.endsWith(".jpeg") || curPathLower.endsWith(".webp") ||
+                        curPathLower.endsWith(".gif") || curPathLower.endsWith(".svg") ||
+                        curPathLower.endsWith(".ico") -> "image"
+                    curPathLower.endsWith(".woff2") || curPathLower.endsWith(".woff") ||
+                        curPathLower.endsWith(".ttf") -> "font"
+                    else -> "empty"
+                }
+                val inferredMode = when (inferredDest) {
+                    "iframe", "document" -> "navigate"
+                    "font" -> "cors"
+                    else -> "no-cors"
+                }
+
                 conn.setRequestProperty("User-Agent", desktopUserAgent)
                 conn.setRequestProperty(
                     "Sec-CH-UA",
@@ -776,8 +796,8 @@ class MainActivity : Activity() {
                 )
                 conn.setRequestProperty("Sec-CH-UA-Mobile", "?0")
                 conn.setRequestProperty("Sec-CH-UA-Platform", "\"Windows\"")
-                conn.setRequestProperty("Sec-Fetch-Dest", reqSecFetchDest.ifBlank { if (isEmbedRequest) "iframe" else "empty" })
-                conn.setRequestProperty("Sec-Fetch-Mode", reqSecFetchMode.ifBlank { if (isEmbedRequest) "navigate" else "no-cors" })
+                conn.setRequestProperty("Sec-Fetch-Dest", reqSecFetchDest.ifBlank { inferredDest })
+                conn.setRequestProperty("Sec-Fetch-Mode", reqSecFetchMode.ifBlank { inferredMode })
                 conn.setRequestProperty("Sec-Fetch-Site", secFetchSite)
 
                 val cookie = CookieManager.getInstance().getCookie(currentUrl)
@@ -840,7 +860,7 @@ class MainActivity : Activity() {
                 else -> "text/html"
             }
 
-            if ((pathLower.endsWith(".css") || pathLower.endsWith(".js")) && serverMime == "text/html") {
+            if (!inferredMime.equals("text/html", ignoreCase = true) && serverMime == "text/html") {
                 activeConn.disconnect()
                 return null
             }
@@ -860,10 +880,18 @@ class MainActivity : Activity() {
                 val kl = k.lowercase()
                 if (kl == "content-encoding" ||
                     kl == "content-length" ||
+                    kl == "content-type" ||
+                    kl == "set-cookie" ||
                     kl == "transfer-encoding" ||
                     kl == "x-frame-options" ||
                     kl == "content-security-policy" ||
-                    kl == "content-security-policy-report-only"
+                    kl == "content-security-policy-report-only" ||
+                    kl == "alt-svc" ||
+                    kl == "report-to" ||
+                    kl == "nel" ||
+                    kl == "reporting-endpoints" ||
+                    kl.startsWith("cross-origin-") ||
+                    kl.startsWith("x-android-")
                 ) {
                     continue
                 }
@@ -2593,6 +2621,7 @@ class MainActivity : Activity() {
             return try {
                 if (!targetUrl.contains("hdfilmcehennemi.mobi/", ignoreCase = true)) return ""
                 conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                    SslHelper.applyTo(this, applicationContext)
                     requestMethod = "POST"
                     connectTimeout = 10000
                     readTimeout = 10000
